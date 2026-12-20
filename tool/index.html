@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Center load calculator</title>
+<meta name="claude:search" content="A planning calculator for emergency call centers. A manager enters staffing, call volumes and the automatic calls that phones, watches and cars place on their own, and sees the share of callers answered within 15 seconds, when the center will fall below the standard, and which mitigations bring it back. Clean white layout with one large result figure, a growth chart and switchable mitigations; works like a capacity or queue calculator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e0e0e);--ink:light-dark(#111111,#f1f1f1);--mute:light-dark(#5b5b5b,#a9a9a9);--line:light-dark(#e3e3e3,#2b2b2b);--panel:light-dark(#f4f4f3,#181818);--red:light-dark(#d6001f,#ff4d5e);--ok:light-dark(#0b6e76,#45b9c2);--warn:light-dark(#a85400,#f0a447);--field:light-dark(#ffffff,#111111)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(16px,4vw)}
+h1,h2,h3{font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
+h2{font-size:clamp(22px,2.4vw,28px)}h3{font-size:17px}
+p{margin:0}.mute{color:var(--mute)}.small{font-size:14px}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border:1.5px solid var(--ink);background:var(--bg);border-radius:4px;cursor:pointer;font-weight:600}
+button.primary{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+input[type=number],select{height:44px;font-size:16px;padding:0 10px;border:1.5px solid var(--line);border-radius:4px;background:var(--field);width:100%}
+input[type=number]:hover,select:hover{border-color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{border-top:10px solid var(--ink);padding-block:28px 22px;border-bottom:1px solid var(--line)}
+header .wrap{display:flex;flex-wrap:wrap;gap:18px 32px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(32px,4.6vw,50px)}
+header p{max-width:60ch;margin-top:10px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.bar label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.bar select{width:auto;min-width:190px}
+</style>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>Center load calculator</h1>
+      <p class="mute">For managers of local emergency centers. Enter your center's numbers to see how automatic calls from phones, watches and cars affect your answer times, and which changes bring you back to the standard.</p>
+    </div>
+    <div class="bar">
+      <label for="preset">Start from an example
+        <select id="preset">
+          <option value="ski">Ski-area town</option>
+          <option value="park">Theme-park town</option>
+          <option value="mixed">Mixed town</option>
+          <option value="none">No machine calls</option>
+        </select>
+      </label>
+      <button id="undo" type="button" disabled>Undo</button>
+      <button id="copy" type="button">Copy summary</button>
+    </div>
+  </div>
+</header>
+
+<style>
+main{padding-block:28px 48px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:40px;align-items:start}
+@media(max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}.out{order:-1}}
+section+section{margin-top:34px}
+.sec-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:8px;margin-bottom:16px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px 16px}
+.f{display:grid;gap:5px;align-content:start}
+.f>span{font-size:14px;font-weight:600}
+.f small{color:var(--mute);font-size:13px;line-height:1.35}
+.unit{position:relative}.unit input{padding-right:58px}
+.unit i{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-style:normal;font-size:13px;color:var(--mute);pointer-events:none}
+.sample{font-size:13px;color:var(--mute);margin:-6px 0 14px}
+</style>
+<main class="wrap">
+<div class="grid">
+
+<div class="in">
+  <p class="sample" id="sampleNote">Example values for a ski-area town. Replace them with your own.</p>
+
+  <section aria-labelledby="h-center">
+    <div class="sec-h"><h2 id="h-center">Your center</h2></div>
+    <div class="fields">
+      <label class="f"><span>Dispatchers on duty at busy times</span><input type="number" id="disp" min="1" max="20" step="1" inputmode="numeric"></label>
+      <label class="f"><span>Human 911 calls per day</span><div class="unit"><input type="number" id="calls" min="0" step="1" inputmode="decimal"><i>calls</i></div><small>Average day, all hours</small></label>
+      <label class="f"><span>Extra calls on weekends</span><div class="unit"><input type="number" id="wkend" min="0" max="300" step="5" inputmode="decimal"><i>%</i></div></label>
+      <label class="f"><span>Average time per human call</span><div class="unit"><input type="number" id="svc" min="0.5" max="30" step="0.1" inputmode="decimal"><i>min</i></div><small>Answer to release of the line</small></label>
+      <label class="f"><span>Time on other work</span><div class="unit"><input type="number" id="bg" min="0" max="80" step="1" inputmode="decimal"><i>%</i></div><small>Radio, records, non-emergency lines</small></label>
+      <label class="f"><span>Busy period (weekends)</span>
+        <div style="display:flex;gap:8px;align-items:center"><select id="h0" aria-label="Busy period starts"></select><span class="mute">to</span><select id="h1" aria-label="Busy period ends"></select></div>
+      </label>
+      <label class="f"><span>Answer within</span><div class="unit"><input type="number" id="tsec" min="5" max="120" step="1" inputmode="numeric"><i>seconds</i></div></label>
+      <label class="f"><span>Target share</span><div class="unit"><input type="number" id="goal" min="50" max="99.9" step="0.5" inputmode="decimal"><i>%</i></div><small>NENA standard: 90% in 15 s</small></label>
+    </div>
+  </section>
+
+  <style>
+  .src{display:grid;gap:10px}
+  .card{border:1.5px solid var(--line);border-radius:6px;padding:14px;display:grid;gap:12px}
+  .card.off{opacity:.55}
+  .card-h{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .card-h b{font-size:16px}.card-h small{display:block;color:var(--mute);font-size:13px;font-weight:400}
+  .card .fields{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px 12px}
+  .card .f>span{font-size:13px;font-weight:600}
+  .card .hrs{grid-column:1/-1}.card .hrs select{width:auto;min-width:104px}
+  .sw{position:relative;display:inline-flex;align-items:center;flex:none;min-width:44px;min-height:44px;justify-content:center;cursor:pointer}
+  .sw input{position:absolute;opacity:0;width:44px;height:44px;margin:0;cursor:pointer}
+  .sw i{width:42px;height:24px;border-radius:12px;background:var(--line);position:relative;transition:background .15s}
+  .sw i::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--bg);box-shadow:0 1px 2px #0005;transition:left .15s}
+  .sw input:checked+i{background:var(--ink)}.sw input:checked+i::after{left:21px}
+  .sw input:focus-visible+i{outline:3px solid var(--red);outline-offset:2px}
+  </style>
+  <section aria-labelledby="h-src">
+    <div class="sec-h"><h2 id="h-src">Automatic calls</h2><span class="small mute">From devices, today</span></div>
+    <p class="small mute" style="margin-bottom:14px">Count the calls your system logs as automatic (crash, fall or heart alerts) on a busy weekend day. "Calls per event" is how many arrive together, for example several phones on one roller-coaster ride.</p>
+    <div class="src" id="sources"></div>
+  </section>
+
+  <style>
+  .fx{display:grid;gap:8px}
+  .fx-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;border-bottom:1px solid var(--line);padding-block:8px}
+  .fx-row .t{font-weight:700}.fx-row .t em{font-style:normal;color:var(--mute);font-weight:600;margin-right:6px}
+  .fx-row .d{font-size:14px;color:var(--mute);line-height:1.4}
+  .tag{display:inline-block;font-size:12.5px;border:1px solid var(--line);border-radius:3px;padding:0 6px;margin-left:6px;color:var(--mute);font-weight:600;white-space:nowrap}
+  .gain{font-weight:800;font-stretch:112%;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .gain.up{color:var(--ok)}.gain.zero{color:var(--mute)}
+  .sub{grid-column:2/4;display:flex;align-items:center;gap:6px;font-size:14px}
+  .sub .sw{min-height:36px}
+  </style>
+  <section aria-labelledby="h-fx">
+    <div class="sec-h"><h2 id="h-fx">Changes to try</h2><span class="small mute">Gain if used alone</span></div>
+    <div class="fx" id="fixes"></div>
+  </section>
+
+  <style>
+  details{border-top:2px solid var(--ink);margin-top:34px}
+  summary{min-height:48px;display:flex;align-items:center;font-weight:800;font-stretch:112%;font-size:19px;cursor:pointer}
+  details .fields{margin-block:8px 16px}
+  details h3{margin:14px 0 10px;font-size:15px}
+  </style>
+  <details id="assume">
+    <summary>Model assumptions</summary>
+    <p class="small mute">Defaults come from the research study. Change them if you have your own figures.</p>
+    <h3>Handling one false automatic call</h3>
+    <div class="fields" id="aHand"></div>
+    <h3>How well each change works</h3>
+    <div class="fields" id="aFix"></div>
+    <button type="button" id="resetA" style="margin-top:6px">Restore defaults</button>
+  </details>
+</div>
+
+<style>
+.out{position:sticky;top:16px}
+@media(max-width:980px){.out{position:static}}
+.res{border:2px solid var(--ink);border-radius:6px;overflow:hidden}
+.res-top{padding:22px 22px 18px;background:var(--panel)}
+.big{font-stretch:112%;font-weight:800;font-size:clamp(64px,9vw,112px);line-height:.95;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.big.bad{color:var(--red)}.big.good{color:var(--ink)}
+.lbl{font-size:15px;margin-top:6px}
+.status{display:inline-flex;align-items:center;gap:8px;margin-top:12px;font-weight:700;font-size:15px}
+.status::before{content:"";width:12px;height:12px;border-radius:50%;background:currentColor}
+.status.bad{color:var(--red)}.status.good{color:var(--ok)}.status.close{color:var(--warn)}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-top:1px solid var(--line)}
+.cmp div{padding:14px 22px}.cmp div+div{border-left:1px solid var(--line)}
+.cmp b{display:block;font-size:26px;font-weight:800;font-stretch:112%;font-variant-numeric:tabular-nums}
+.cmp span{font-size:13.5px;color:var(--mute)}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--line)}
+.stats div{padding:12px 22px;border-bottom:1px solid var(--line)}.stats div:nth-child(odd){border-right:1px solid var(--line)}
+.stats b{display:block;font-size:20px;font-weight:800;font-stretch:112%;font-variant-numeric:tabular-nums}
+.stats span{font-size:13px;color:var(--mute);line-height:1.3;display:block}
+.warns{display:grid;gap:8px;padding:0 22px}
+.warns:not(:empty){padding-block:14px;border-bottom:1px solid var(--line)}
+.warn{font-size:14px;line-height:1.45;padding-left:12px;border-left:3px solid var(--warn)}
+.warn.r{border-color:var(--red)}
+</style>
+<aside class="out" aria-live="polite">
+  <div class="res">
+    <div class="res-top">
+      <div class="big" id="big"></div>
+      <p class="lbl" id="bigLbl"></p>
+      <p class="status" id="status"></p>
+    </div>
+    <div class="cmp">
+      <div><b id="cNo"></b><span>with no changes</span></div>
+      <div><b id="cFx"></b><span id="cFxL">with your selected changes</span></div>
+    </div>
+    <div class="stats">
+      <div><b id="sBusy"></b><span>of calls find every dispatcher busy</span></div>
+      <div><b id="sUtil"></b><span>dispatcher time in use</span></div>
+      <div><b id="sFalse"></b><span>minutes a day on false alarms</span></div>
+      <div><b id="sRer"></b><span>calls an hour sent to the neighbor</span></div>
+    </div>
+    <div class="warns" id="warns"></div>
+
+    <style>
+    .growth{padding:18px 22px 10px}
+    .growth-h{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline}
+    .growth-h h3{font-size:17px}
+    .slide{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;margin-top:12px}
+    .slide label{font-size:14px;font-weight:600}
+    .slide output{font-weight:800;font-stretch:112%;min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums}
+    input[type=range]{width:100%;height:44px;accent-color:var(--ink);background:transparent}
+    #chart{width:100%;height:230px;display:block;margin-top:6px}
+    #chart text{font:12.5px Archivo,Arial,sans-serif;fill:var(--mute)}
+    .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mute);padding-bottom:6px}
+    .legend span::before{content:"";display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;background:var(--c)}
+    .legend .d::before{background:repeating-linear-gradient(90deg,var(--c) 0 5px,transparent 5px 8px)}
+    </style>
+    <div class="growth">
+      <div class="growth-h"><h3>As devices spread</h3><p class="small mute" id="breakTxt"></p></div>
+      <div class="slide">
+        <label for="mult">Automatic calls</label>
+        <input type="range" id="mult" min="0" max="4" step="0.1">
+        <output id="multOut" for="mult"></output>
+      </div>
+      <svg id="chart" role="img" aria-label="Share answered on time as automatic calls grow"></svg>
+      <div class="legend"><span class="d" style="--c:var(--mute)">no changes</span><span style="--c:var(--ink)">selected changes</span><span style="--c:var(--red)">target</span></div>
+    </div>
+
+    <style>
+    .best{padding:18px 22px 22px;border-top:1px solid var(--line)}
+    .best h3{font-size:17px;margin-bottom:6px}
+    .best ul{margin:10px 0 14px;padding-left:20px}
+    .best li{margin:2px 0}
+    .best .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    .chk{display:inline-flex;align-items:center;gap:8px;font-size:14px;min-height:44px;cursor:pointer}
+    .chk input{width:20px;height:20px;accent-color:var(--ink)}
+    </style>
+    <div class="best">
+      <h3>Fewest changes that reach your target</h3>
+      <p class="small mute" id="bestTxt"></p>
+      <ul id="bestList"></ul>
+      <div class="row">
+        <button type="button" class="primary" id="apply">Use these changes</button>
+        <label class="chk"><input type="checkbox" id="allowHire"> Include hiring</label>
+      </div>
+    </div>
+  </div>
+</aside>
+</div>
+</main>
+
+<style>
+.guide{background:var(--panel);border-top:1px solid var(--line);padding-block:40px 56px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:28px 40px;margin-top:22px}
+.cols h3{margin-bottom:8px}
+.cols p,.cols li{font-size:15px;color:var(--mute)}
+.cols ol,.cols ul{margin:0;padding-left:20px}
+.cols li+li{margin-top:4px}
+.guide h2{font-size:clamp(26px,3vw,34px)}
+</style>
+<section class="guide" aria-labelledby="h-guide">
+  <div class="wrap">
+    <h2 id="h-guide">How to use this calculator</h2>
+    <div class="cols">
+      <div><h3>Three steps</h3>
+        <ol>
+          <li>Pick the example closest to your town, then replace the numbers with your own.</li>
+          <li>Read the large figure: the share of callers answered on time during your busy period.</li>
+          <li>Switch changes on and off, or press <b>Use these changes</b>, and drag the slider to plan for more devices.</li>
+        </ol></div>
+      <div><h3>Where to find your numbers</h3>
+        <ul>
+          <li>Call counts and answer times: your call-handling system's daily or monthly reports.</li>
+          <li>Automatic calls: calls flagged as crash, fall or heart alerts, or with a recorded device message.</li>
+          <li>Time on other work: a one-week log of radio, records and admin time, as a share of shift time.</li>
+        </ul></div>
+      <div><h3>How the figures are worked out</h3>
+        <p>A queueing formula (Erlang C, corrected for calls arriving in bursts and for work priorities) estimates how often a caller finds every dispatcher busy and how long they wait. It was checked against a detailed simulation of a full season in 196 settings: the average difference was about half a percentage point, and the largest 2 points.</p></div>
+      <div><h3>What it does not show</h3>
+        <ul>
+          <li>The longest waits during bursts. Clusters of calls can cause waits of many minutes that barely change the average shown here.</li>
+          <li>Cost and approval: some changes depend on device makers or a neighboring center.</li>
+          <li>It is a planning aid, not a staffing standard. Check decisions with your own data.</li>
+        </ul></div>
+      <div><h3>Get help</h3>
+        <p>The method, data sources and full simulation are documented in the accompanying research paper and its open-source repository (auto-911-sim). Questions and corrections can be raised as issues there.</p></div>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+/* ---------- data ---------- */
+const SOURCES = [
+  {id:"ski",   name:"Ski slopes",      note:"Crash and fall detection while skiing", context:true,  merge:true,  critical:false},
+  {id:"coaster",name:"Roller coasters",note:"Crash detection on rides",             context:true,  merge:true,  critical:false},
+  {id:"fall",  name:"Elderly falls",   note:"Fall detection on watches",            context:false, merge:false, critical:false},
+  {id:"car",   name:"Vehicles",        note:"Crash detection in cars and phones",   context:false, merge:false, critical:false},
+  {id:"heart", name:"Heart alerts",    note:"Loss-of-pulse detection",              context:false, merge:false, critical:true}
+];
+const BASE = {disp:2, calls:20, wkend:20, svc:2.5, bg:30, h0:9, h1:20, tsec:15, goal:90};
+const SRC_ON = {on:true, burst:1};
+const PRESETS = {
+  ski:  {note:"Example values for a ski-area town. Replace them with your own.",
+         src:{ski:{on:true,fw:13.5,burst:1,a0:9,a1:16,real:3},coaster:{on:false,fw:4.5,burst:3,a0:10,a1:20,real:0},fall:{on:true,fw:0.9,burst:1,a0:0,a1:24,real:30},car:{on:true,fw:0.7,burst:1,a0:6,a1:22,real:35},heart:{on:true,fw:0.09,burst:1,a0:0,a1:24,real:20}}},
+  park: {note:"Example values for a theme-park town. Replace them with your own.",
+         src:{ski:{on:false,fw:13.5,burst:1,a0:9,a1:16,real:3},coaster:{on:true,fw:4.5,burst:3,a0:10,a1:20,real:0},fall:{on:true,fw:0.9,burst:1,a0:0,a1:24,real:30},car:{on:true,fw:0.7,burst:1,a0:6,a1:22,real:35},heart:{on:true,fw:0.09,burst:1,a0:0,a1:24,real:20}}},
+  mixed:{note:"Example values for a town with both a ski area and a theme park. Replace them with your own.",
+         src:{ski:{on:true,fw:9,burst:1,a0:9,a1:16,real:3},coaster:{on:true,fw:3,burst:3,a0:10,a1:20,real:0},fall:{on:true,fw:0.9,burst:1,a0:0,a1:24,real:30},car:{on:true,fw:0.7,burst:1,a0:6,a1:22,real:35},heart:{on:true,fw:0.09,burst:1,a0:0,a1:24,real:20}}},
+  none: {note:"No automatic calls: your center as it would be without them.",
+         src:{ski:{on:false,fw:13.5,burst:1,a0:9,a1:16,real:3},coaster:{on:false,fw:4.5,burst:3,a0:10,a1:20,real:0},fall:{on:false,fw:0.9,burst:1,a0:0,a1:24,real:30},car:{on:false,fw:0.7,burst:1,a0:6,a1:22,real:35},heart:{on:false,fw:0.09,burst:1,a0:0,a1:24,real:20}}}
+};
+const HAND = [
+  ["first","First contact",1.0,"min","Answer, hear the recorded message, read the location"],
+  ["cb","One callback",1.5,"min","Calling the device owner back"],
+  ["p1","Owner reached on first callback",50,"%",""],
+  ["p2","Owner reached on second try",30,"%","Made a few minutes later"],
+  ["fu","Check when never reached",1.0,"min","Brief patrol or unit"],
+  ["real","Real automatic emergency",4.0,"min","Average handling time"],
+  ["bgt","One task of other work",1.0,"min","Average length"]
+];
+const FIXA = [
+  ["vs","Owners who confirm \"I'm OK\"",60,"%","F1"],
+  ["vd","Wait for that reply",30,"s","F1"],
+  ["ctx","False calls silenced by activity mode",70,"%","F3"],
+  ["pause","Other work that can be paused",50,"%","F7"],
+  ["ovA","Neighbor has a free seat",70,"%","F8"],
+  ["ovT","Ring time before rerouting",6,"s","F8"],
+  ["ovX","Rerouting delay",4,"s","F8"],
+  ["mrg","Burst calls linked to one incident",80,"%","F9"],
+  ["auto","Other work removed by automation",33,"%","F10"]
+];
+const FIXES = [
+  {k:"F1",n:"Automatic \"Are you OK?\" check",d:"The device asks the owner before connecting; confirmed false alarms never reach you.",who:"Device makers"},
+  {k:"F2",n:"Automated callbacks",d:"Software calls device owners back instead of a dispatcher.",who:"Your center"},
+  {k:"F3",n:"Activity modes",d:"Ski or theme-park modes silence most false crash alerts.",who:"Device makers"},
+  {k:"F4",n:"Separate queue for automatic calls",d:"Human callers are answered before automatic calls.",who:"Your center"},
+  {k:"F5",n:"Heart alerts first",d:"Loss-of-pulse alerts jump the queue.",who:"Your center"},
+  {k:"F6",n:"One more dispatcher",d:"An extra seat on duty during the busy period.",who:"Hiring"},
+  {k:"F7",n:"Pause other work for calls",d:"A ringing call interrupts paperwork; it resumes afterwards.",who:"Your center"},
+  {k:"F8",n:"Overflow to a neighbor center",d:"Calls still ringing after a few seconds are rerouted to a partner center.",who:"Agreement"},
+  {k:"F9",n:"Link burst calls",d:"Calls from the same place within minutes join one incident.",who:"Your center"},
+  {k:"F10",n:"Automate routine records",d:"Automatic logging and status updates cut other work.",who:"Your center"}
+];
+const W = (()=>{const w=[...Array(7).fill(.5),...Array(13).fill(1.3),...Array(4).fill(.8)];const m=w.reduce((a,b)=>a+b)/24;return w.map(x=>x/m)})();
+const $ = id => document.getElementById(id);
+const fmt = (x,d=1)=>(x*100).toFixed(d)+"%";
+
+/* ---------- state ---------- */
+function fresh(preset="ski"){
+  const P=PRESETS[preset];
+  return {preset, ...BASE, mult:1, allowHire:false,
+    src:JSON.parse(JSON.stringify(P.src)),
+    hand:Object.fromEntries(HAND.map(h=>[h[0],h[2]])),
+    fa:Object.fromEntries(FIXA.map(h=>[h[0],h[2]])),
+    fx:{F1:false,F1s:true,F2:false,F3:false,F4:false,F5:false,F6:false,F7:false,F8:false,F9:false,F10:false}};
+}
+let state, history=[];
+const KEY="center-load-calculator-v1";
+
+/* ---------- model: same formula as analysis/burst_formula.py ---------- */
+function erlangC(c,a){let b=1;for(let k=1;k<=c;k++)b=a*b/(k+a*b);return c*b/(c-a*(1-b))}
+function model(S, fx, mult){
+  const h0=S.h0, h1=Math.max(S.h1,S.h0+1), hours=[]; for(let h=h0;h<h1;h++)hours.push(h%24);
+  const hd=S.hand, fa=S.fa, t=S.tsec/60;
+  const human=S.calls*(1+S.wkend/100)/1440*hours.reduce((a,h)=>a+W[h],0)/hours.length;
+  const c=S.disp+(fx.F6?1:0);
+  const p1=hd.p1/100, p2=hd.p2/100;
+  const first=hd.first+(fx.F2?0:hd.cb);
+  const urgentM=!fx.F4;
+  const jobs=[[human,S.svc,2*S.svc**2,1,true]];
+  let falseMinDay=0;
+  for(const s of SOURCES){
+    const v=S.src[s.id]; if(!v.on) continue;
+    const a0=v.a0, a1=Math.max(v.a1,v.a0+1), len=(a1-a0)*60;
+    const shareOn=hours.filter(h=>h>=a0&&h<a1).length/hours.length;
+    const r=Math.min(v.real,95)/100;
+    let fd=v.fw*mult;                    // false calls on a busy day
+    if(fx.F3&&s.context) fd*=1-fa.ctx/100;
+    if(fx.F1) fd*=1-fa.vs/100;
+    let burst=Math.max(1,v.burst);
+    if(fx.F9&&s.merge&&burst>1){const kept=1+(burst-1)*(1-fa.mrg/100);fd*=kept/burst;burst=kept}
+    const f=fd/len*shareOn, real=v.fw*mult/len*shareOn*r/(1-r);
+    jobs.push([f,first,first**2,burst,urgentM]);
+    if(!fx.F2) jobs.push([f*(1-p1),hd.cb,hd.cb**2,1,false]);
+    jobs.push([f*(1-p1)*(1-p2),hd.fu,hd.fu**2,1,false]);
+    jobs.push([real,hd.real,2*hd.real**2,1,urgentM]);
+    falseMinDay+=fd*(first+(fx.F2?0:(1-p1)*hd.cb)+(1-p1)*(1-p2)*hd.fu);
+  }
+  let bg=S.bg/100*(fx.F10?1-fa.auto/100:1);
+  if(fx.F7) bg*=1-fa.pause/100;
+  const bt=hd.bgt; jobs.push([bg*S.disp/bt,bt,2*bt**2,1,false]);
+  const t0=fa.ovT/60, av=fa.ovA/100, tr=fa.ovX/60;
+  let rer=0, pb=0, m=1, load=0, callRate=0;
+  for(let i=0;i<(fx.F8?30:1);i++){
+    const js=jobs.map(j=>j[4]?[j[0]*(1-rer),...j.slice(1)]:j);
+    const lam=js.reduce((a,j)=>a+j[0],0); load=js.reduce((a,j)=>a+j[0]*j[1],0);
+    callRate=jobs.filter(j=>j[4]).reduce((a,j)=>a+j[0],0);
+    if(load>=c) return {within:0,pBusy:1,util:1,falseMinDay,rerHour:0,over:true};
+    const ms=load/lam, cs2=js.reduce((a,j)=>a+j[0]*j[2],0)/lam/ms**2-1;
+    const ca2=js.reduce((a,j)=>a+j[0]*(2*j[3]-1),0)/lam;
+    pb=erlangC(c,load);
+    const ul=js.filter(j=>j[4]).reduce((a,j)=>a+j[0]*j[1],0)/c;
+    m=ms/(c*(1-ul))*(ca2+cs2)/2;
+    if(fx.F8) rer=.5*rer+.5*av*pb*Math.exp(-t0/m);
+  }
+  let late=pb*Math.exp(-t/m);
+  if(fx.F8){late=t>t0?late*(1-av):late; if(t0+tr>t) late+=av*pb*Math.exp(-t0/m)}
+  const util=(load+(S.bg/100*S.disp-bg*S.disp))/c;  // paused/automated work still takes time
+  return {within:Math.max(0,1-late),pBusy:pb,util:Math.min(util,1),falseMinDay,rerHour:rer*callRate*60,over:false};
+}
+const NOFX={F1:false,F2:false,F3:false,F4:false,F5:false,F6:false,F7:false,F8:false,F9:false,F10:false};
+
+/* ---------- inputs ---------- */
+const hourOpts=(max)=>Array.from({length:max+1},(_,h)=>`<option value="${h}">${String(h).padStart(2,"0")}:00</option>`).join("");
+$("h0").innerHTML=hourOpts(23); $("h1").innerHTML=hourOpts(24);
+const num=(id,lab,unit,step,min,max,hint="")=>`<label class="f"><span>${lab}</span><div class="unit"><input type="number" id="${id}" step="${step}" min="${min}" ${max!=null?`max="${max}"`:""} inputmode="decimal"><i>${unit}</i></div>${hint?`<small>${hint}</small>`:""}</label>`;
+$("sources").innerHTML=SOURCES.map(s=>`
+  <div class="card" id="card-${s.id}">
+    <div class="card-h"><div><b>${s.name}</b><small>${s.note}</small></div>
+      <label class="sw" title="Include ${s.name}"><input type="checkbox" id="on-${s.id}" aria-label="Include ${s.name}"><i></i></label></div>
+    <div class="fields">
+      ${num("fw-"+s.id,"False calls, busy day","calls","0.1",0,null)}
+      ${num("burst-"+s.id,"Calls per event","calls","0.5",1,50)}
+      ${num("real-"+s.id,"Real emergencies","%","1",0,95)}
+      <label class="f hrs"><span>Active hours</span><div style="display:flex;gap:8px;align-items:center"><select id="a0-${s.id}" aria-label="${s.name} active from">${hourOpts(23)}</select><span class="mute small">to</span><select id="a1-${s.id}" aria-label="${s.name} active until">${hourOpts(24)}</select></div></label>
+    </div>
+  </div>`).join("");
+$("fixes").innerHTML=FIXES.map(f=>`
+  <div class="fx-row">
+    <label class="sw"><input type="checkbox" id="fx-${f.k}" aria-label="${f.n}"><i></i></label>
+    <div><div class="t"><em>${f.k}</em>${f.n}<span class="tag">${f.who}</span></div><div class="d">${f.d}</div></div>
+    <div class="gain" id="g-${f.k}"></div>
+    ${f.k==="F1"?`<label class="sub"><span class="sw"><input type="checkbox" id="fx-F1s"><i></i></span>Let heart alerts skip the check (recommended)</label>`:""}
+  </div>`).join("");
+$("aHand").innerHTML=HAND.map(h=>num("h-"+h[0],h[1],h[3],h[3]==="%"?1:0.1,0,h[3]==="%"?100:null,h[4])).join("");
+$("aFix").innerHTML=FIXA.map(h=>num("x-"+h[0],`${h[4]}: ${h[1]}`,h[3],1,0,h[3]==="%"?100:120)).join("");
+
+function toForm(){
+  for(const k of Object.keys(BASE)) $(k).value=state[k];
+  for(const s of SOURCES){const v=state.src[s.id];
+    $("on-"+s.id).checked=v.on; $("fw-"+s.id).value=v.fw; $("burst-"+s.id).value=v.burst;
+    $("real-"+s.id).value=v.real; $("a0-"+s.id).value=v.a0; $("a1-"+s.id).value=v.a1;
+    $("card-"+s.id).classList.toggle("off",!v.on)}
+  for(const k in state.fx) $("fx-"+k).checked=state.fx[k];
+  for(const h of HAND) $("h-"+h[0]).value=state.hand[h[0]];
+  for(const h of FIXA) $("x-"+h[0]).value=state.fa[h[0]];
+  $("mult").value=state.mult; $("allowHire").checked=state.allowHire; $("preset").value=state.preset;
+  $("sampleNote").textContent=PRESETS[state.preset]?.note||"";
+}
+const val=(id,def)=>{const x=parseFloat($(id).value);return Number.isFinite(x)?x:def};
+function fromForm(){
+  const S=JSON.parse(JSON.stringify(state));
+  S.disp=Math.max(1,Math.round(val("disp",S.disp)));
+  for(const k of ["calls","wkend","svc","bg","tsec","goal"]) S[k]=Math.max(0,val(k,S[k]));
+  S.svc=Math.max(.1,S.svc); S.bg=Math.min(S.bg,90); S.tsec=Math.max(1,S.tsec); S.goal=Math.min(Math.max(S.goal,1),99.9);
+  S.h0=+$("h0").value; S.h1=+$("h1").value;
+  for(const s of SOURCES){const v=S.src[s.id];
+    v.on=$("on-"+s.id).checked; v.fw=Math.max(0,val("fw-"+s.id,v.fw)); v.burst=Math.max(1,val("burst-"+s.id,v.burst));
+    v.real=Math.min(95,Math.max(0,val("real-"+s.id,v.real))); v.a0=+$("a0-"+s.id).value; v.a1=+$("a1-"+s.id).value}
+  for(const k in S.fx) S.fx[k]=$("fx-"+k).checked;
+  for(const h of HAND) S.hand[h[0]]=Math.max(0,val("h-"+h[0],S.hand[h[0]]));
+  for(const h of FIXA) S.fa[h[0]]=Math.max(0,val("x-"+h[0],S.fa[h[0]]));
+  S.mult=+$("mult").value; S.allowHire=$("allowHire").checked;
+  return S;
+}
+function commit(S){history.push(state); if(history.length>50)history.shift(); state=S; $("undo").disabled=false; render(); save()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+
+/* ---------- output ---------- */
+let best=[];
+function render(){
+  const S=state, fx=S.fx, g=S.goal/100;
+  const base=model(S,NOFX,S.mult), sel=model(S,fx,S.mult);
+  const any=Object.entries(fx).some(([k,v])=>v&&k!=="F1s");
+  const big=$("big"); big.textContent=sel.over?"Overloaded":fmt(sel.within);
+  big.className="big "+(sel.within<g?"bad":"good");
+  $("bigLbl").textContent=`of human callers answered within ${S.tsec} seconds during the busy period${S.mult!==1?`, with automatic calls at ${S.mult.toFixed(1)}× today`:""}`;
+  const st=$("status"), gap=(sel.within-g)*100;
+  st.className="status "+(gap<0?"bad":gap<2?"close":"good");
+  st.textContent=sel.over?"More work arrives than the dispatchers can handle":gap<0?`${(-gap).toFixed(1)} points below your ${S.goal}% target`:gap<2?`Meets the ${S.goal}% target, with little margin`:`Meets the ${S.goal}% target`;
+  $("cNo").textContent=base.over?"Overloaded":fmt(base.within);
+  $("cFx").textContent=!any?"–":sel.over?"Overloaded":fmt(sel.within);
+  $("cFxL").textContent=any?"with your selected changes":"select changes to compare";
+  $("sBusy").textContent=fmt(sel.pBusy,0); $("sUtil").textContent=fmt(sel.util,0);
+  $("sFalse").textContent=Math.round(sel.falseMinDay); $("sRer").textContent=fx.F8?sel.rerHour.toFixed(2):"–";
+
+  const w=[];
+  if(fx.F1&&!fx.F1s) w.push(["r",`Every real heart alert waits an extra ${S.fa.vd} seconds for the "Are you OK?" check, because the patient cannot reply. Survival after cardiac arrest falls by about 10% a minute. Let heart alerts skip the check.`]);
+  const bursty=SOURCES.some(s=>S.src[s.id].on&&S.src[s.id].burst>1);
+  if(bursty&&!fx.F9) w.push(["",`Calls arriving in bursts can cause waits of many minutes that this average hides. Linking burst calls (F9) reduces them.`]);
+  if(fx.F8) w.push(["",`Overflow moves about ${(sel.rerHour*24*(S.h1-S.h0)/24).toFixed(1)} calls a busy day to your neighbor center; agree on this with them first.`]);
+  if(fx.F5||fx.F4) w.push(["",`Changing the queue order helps little: delays come from dispatchers already busy with a task, not from who waits first.`]);
+  $("warns").innerHTML=w.map(([c,t])=>`<p class="warn ${c}">${t}</p>`).join("");
+
+  for(const f of FIXES){
+    const one={...NOFX,[f.k]:true};
+    const d=(model(S,one,S.mult).within-base.within)*100, el=$("g-"+f.k);
+    el.textContent=(d>=0.05?"+":"")+d.toFixed(1)+" pts"; el.className="gain "+(d>=0.05?"up":"zero");
+  }
+  $("multOut").textContent=S.mult.toFixed(1)+"×";
+  drawChart(); findBest();
+}
+
+function findBest(){
+  const S=state, g=S.goal/100;
+  const keys=["F2","F7","F8","F9","F10","F1","F3"].concat(S.allowHire?["F6"]:[]);
+  let res=null;
+  for(let mask=0;mask<1<<keys.length;mask++){
+    const fx={...NOFX}; let n=0;
+    keys.forEach((k,i)=>{if(mask>>i&1){fx[k]=true;n++}});
+    const v=model(S,fx,S.mult).within;
+    const ok=v>=g;
+    const better=!res||(ok&&!res.ok)||(ok===res.ok&&(ok?(n<res.n||(n===res.n&&v>res.v)):v>res.v));
+    if(better) res={ok,n,v,keys:keys.filter((k,i)=>mask>>i&1)};
+  }
+  best=res.keys;
+  const names=k=>FIXES.find(f=>f.k===k);
+  if(!res.keys.length){$("bestTxt").textContent=`You already meet your ${S.goal}% target. No changes needed.`;$("bestList").innerHTML="";$("apply").disabled=true;return}
+  $("apply").disabled=false;
+  $("bestTxt").textContent=res.ok?(res.n>1?`These ${res.n} changes reach ${fmt(res.v)}.`:`This change reaches ${fmt(res.v)}.`):`No combination reaches ${S.goal}%. The strongest one reaches ${fmt(res.v)}${S.allowHire?"":"; try including hiring"}.`;
+  $("bestList").innerHTML=res.keys.map(k=>`<li><b>${k}</b> ${names(k).n} <span class="mute small">(${names(k).who})</span></li>`).join("");
+}
+
+function drawChart(){
+  const svg=$("chart"), W0=svg.clientWidth||600, H=230, L=46, R=12, T=10, B=30;
+  const S=state, xs=[...Array(41)].map((_,i)=>i/10);
+  const a=xs.map(x=>model(S,NOFX,x).within), b=xs.map(x=>model(S,S.fx,x).within);
+  const lo=Math.max(0,Math.floor(Math.min(...a,...b,S.goal/100)*10)/10-0.05), hi=1;
+  const X=x=>L+(W0-L-R)*x/4, Y=y=>T+(H-T-B)*(hi-y)/(hi-lo);
+  const path=v=>v.map((y,i)=>`${i?"L":"M"}${X(xs[i]).toFixed(1)},${Y(Math.max(y,lo)).toFixed(1)}`).join("");
+  let grid="";
+  for(let y=Math.ceil(lo*10)/10;y<=hi+1e-9;y+=0.1){grid+=`<line x1="${L}" x2="${W0-R}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text x="${L-8}" y="${Y(y)+4}" text-anchor="end">${Math.round(y*100)}%</text>`}
+  for(let x=0;x<=4;x++) grid+=`<text x="${X(x)}" y="${H-8}" text-anchor="middle">${x}×</text>`;
+  const gy=Y(S.goal/100);
+  const cur=X(S.mult);
+  svg.setAttribute("viewBox",`0 0 ${W0} ${H}`);
+  svg.innerHTML=grid+
+    `<line x1="${L}" x2="${W0-R}" y1="${gy}" y2="${gy}" stroke="var(--red)" stroke-width="1.5"/>`+
+    `<line x1="${cur}" x2="${cur}" y1="${T}" y2="${H-B}" stroke="var(--mute)" stroke-dasharray="2 3"/>`+
+    `<path d="${path(a)}" fill="none" stroke="var(--mute)" stroke-width="2.5" stroke-dasharray="6 4"/>`+
+    `<path d="${path(b)}" fill="none" stroke="var(--ink)" stroke-width="3"/>`+
+    `<circle cx="${cur}" cy="${Y(Math.max(model(S,S.fx,S.mult).within,lo))}" r="5" fill="var(--ink)"/>`;
+  const brk=xs.find((x,i)=>a[i]<S.goal/100);
+  $("breakTxt").textContent=brk===undefined?`Stays above ${S.goal}% up to 4× today's automatic calls, with no changes.`:brk===0?`Already at or below ${S.goal}% even without automatic calls.`:`With no changes, you fall below ${S.goal}% at ${brk.toFixed(1)}× today's automatic calls.`;
+}
+
+/* ---------- events ---------- */
+let snap=null;
+const main=document.querySelector("main");
+main.addEventListener("focusin",e=>{if(e.target.type==="number") snap=JSON.stringify(state)});
+main.addEventListener("input",e=>{
+  if(e.target.id==="mult"){state.mult=+e.target.value;render();save();return}
+  if(e.target.type==="number"){if(e.target.value!==""){state=fromForm();render();save()}}
+});
+main.addEventListener("change",e=>{
+  if(e.target.id==="mult") return;
+  if(e.target.type==="number"){
+    if(snap&&snap!==JSON.stringify(state)){history.push(JSON.parse(snap));$("undo").disabled=false}
+    snap=JSON.stringify(state); toForm(); return}
+  commit(fromForm());
+});
+$("preset").addEventListener("change",e=>{
+  const S=fresh(e.target.value);
+  for(const k of Object.keys(BASE)) S[k]=state[k];   // keep the center's own numbers
+  S.hand=state.hand; S.fa=state.fa; S.fx=state.fx; S.allowHire=state.allowHire;
+  commit(S); toForm();
+});
+$("undo").addEventListener("click",()=>{if(!history.length)return; state=history.pop(); $("undo").disabled=!history.length; toForm(); render(); save()});
+$("apply").addEventListener("click",()=>{const S=JSON.parse(JSON.stringify(state)); for(const k in NOFX) S.fx[k]=best.includes(k); if(best.includes("F1")) S.fx.F1s=true; commit(S); toForm(); render()});
+$("resetA").addEventListener("click",()=>{const S=JSON.parse(JSON.stringify(state)); const f=fresh(); S.hand=f.hand; S.fa=f.fa; commit(S); toForm(); render()});
+$("copy").addEventListener("click",async()=>{
+  const S=state, base=model(S,NOFX,S.mult), sel=model(S,S.fx,S.mult);
+  const on=FIXES.filter(f=>S.fx[f.k]).map(f=>`${f.k} ${f.n}`);
+  const txt=[`Center load estimate (busy period ${String(S.h0).padStart(2,"0")}:00-${String(S.h1).padStart(2,"0")}:00, weekends)`,
+    `Dispatchers: ${S.disp}. Human calls per day: ${S.calls}. Time on other work: ${S.bg}%.`,
+    `Automatic calls: ${S.mult.toFixed(1)}x today's level.`,
+    `Answered within ${S.tsec} s, no changes: ${fmt(base.within)}`,
+    on.length?`With ${on.join(", ")}: ${fmt(sel.within)}`:"No changes selected.",
+    `Target: ${S.goal}%. ${$("breakTxt").textContent}`,
+    best.length?`Fewest changes reaching the target: ${best.join(", ")}.`:""].filter(Boolean).join("\n");
+  const b=$("copy");
+  try{await navigator.clipboard.writeText(txt); b.textContent="Copied"}catch(e){b.textContent="Copy not allowed here"}
+  setTimeout(()=>b.textContent="Copy summary",1800);
+});
+const ro=new ResizeObserver(()=>drawChart()); ro.observe($("chart"));
+
+/* ---------- start ---------- */
+function start(data){
+  let saved=null; try{saved=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  const init=data&&data.state?data.state:saved;
+  state=fresh();
+  if(init&&init.src) state={...state,...init,src:{...state.src,...init.src},hand:{...state.hand,...init.hand},fa:{...state.fa,...init.fa},fx:{...state.fx,...init.fx}};
+  toForm(); render();
+  window.claude?.hot?.snapshot?.(()=>({state}));
+}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>

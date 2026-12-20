@@ -1,0 +1,135 @@
+# Multi-source model: machine-initiated emergency calls (ski, roller coaster,
+# elderly falls, vehicles, cardiac alerts) and human calls sharing one local
+# emergency center. Time unit: minutes. Values are drawn from public reports
+# (see README, "Data sources") or marked ASSUMPTION; experiments sweep the
+# uncertain ones.
+
+sim:
+  days: 63              # 9 weeks (one winter season)
+  seeds: 30
+  drain_min: 600
+
+center:
+  dispatchers: 2
+  answer_target_min: 0.25       # 15 seconds (NENA standard: 90% within 15 s)
+  background_load: 0.3          # ASSUMPTION: radio, admin, non-emergency lines (swept 0.2-0.5)
+  background_task_mean_min: 1.0
+  peak_hours: [9, 20]           # results are reported for weekend daytime
+
+human_calls:
+  per_day: 20
+  weekend_multiplier: 1.2
+  service_mean_min: 2.5
+  diurnal: true
+
+# Handling of one false machine call (same for every source)
+handling:
+  first_contact_min: 1.0        # answer, hear the recorded message, read the location
+  callback_min: 1.5
+  first_callback_reach_prob: 0.5
+  retry_delay_min: 5
+  second_callback_reach_prob: 0.3
+  unreachable_followup_min: 1.0 # brief ski patrol / send a unit to check
+  real_service_min: 4.0         # mean, exponential, for real machine-detected emergencies
+
+# Each source: weekday FALSE calls per day at 100% adoption.
+#   hours: when it fires; weekend: weekend multiplier; real_share: share of its
+#   calls that are real; burst_mean: mean number of calls set off by ONE event
+#   (1 = calls arrive one by one); burst_spread_min: minutes one burst spreads
+#   over; context: can an activity/location mode silence it (F3);
+#   mergeable: calls of one burst come from one place, so they can be linked
+#   to a single incident (F9); critical: life-critical alert (F5).
+sources:
+  ski:            # crash/fall detection on ski slopes (calibrated: Kita-Alps, Gujo)
+    false_per_day_full: 15
+    hours: [9, 16]
+    weekend: 3.0
+    real_share: 0.03
+    burst_mean: 1
+    burst_spread_min: 2
+    context: true
+    mergeable: true           # a group or lift incident: one place
+    critical: false
+  coaster:        # crash detection on roller coasters; several riders at once
+    false_per_day_full: 6     # ~0.5/day at 5% adoption: Warren County, Ohio, 12 calls in ~3 weeks (2022)
+    hours: [10, 20]
+    weekend: 2.5
+    real_share: 0.0
+    burst_mean: 3
+    burst_spread_min: 2
+    context: true
+    mergeable: true
+    critical: false
+  elderly_fall:   # fall detection, on by default for Apple Watch owners 55+
+    false_per_day_full: 3
+    hours: [0, 24]
+    weekend: 1.0
+    real_share: 0.3
+    burst_mean: 1
+    burst_spread_min: 2
+    context: false
+    mergeable: false
+    critical: false
+  car:            # vehicle / phone crash detection on roads
+    false_per_day_full: 2
+    hours: [6, 22]
+    weekend: 1.0
+    real_share: 0.35          # UK eCall 2024: about two thirds of calls were false
+    burst_mean: 1
+    burst_spread_min: 2
+    storm_day_prob: 0.07      # icy/stormy days: many slides at once, in different places
+    storm_multiplier: 4
+    storm_burst_mean: 2
+    context: false
+    mergeable: false
+    critical: false
+  cardiac:        # loss-of-pulse / breathing detection
+    false_per_day_full: 0.3
+    hours: [0, 24]
+    weekend: 1.0
+    real_share: 0.2
+    burst_mean: 1
+    burst_spread_min: 2
+    context: false
+    mergeable: false
+    critical: true
+
+# Machine callers present in each town type
+scenarios:
+  ski_town:  [ski, elderly_fall, car, cardiac]
+  park_town: [coaster, elderly_fall, car, cardiac]
+
+# Mitigations. All off by default; experiments switch them on.
+fixes:
+  # F1 Auto-verification: automatic "Are you OK?" before a human answers
+  auto_verify: false
+  verify_delay_min: 0.5       #   every machine call waits this long first
+  verify_success: 0.6         #   share of FALSE calls closed by an "I'm OK" reply
+  verify_skip_critical: false #   smart verification: cardiac alerts skip the check
+  # F2 Automated callback: software places the callbacks
+  robot_callback: false
+  # F3 Context-aware suppression: ski / theme-park mode silences context sources
+  context_mode: false
+  context_reduction: 0.7      #   share of their false calls removed
+  # F4 Separate machine queue: human callers are served before machine calls
+  separate_line: false
+  # F5 Cardiac priority: critical alerts are served before everything
+  heart_first: false
+  # F6 Additional dispatcher(s)
+  extra_dispatchers: 0
+  # F7 Pausable background work: an incoming call interrupts paperwork
+  preempt_background: false
+  pausable_share: 0.5         #   ASSUMPTION: share of background tasks that can be paused
+                              #   (admin, records); radio exchanges cannot
+  resume_overhead_min: 0.25   #   time lost re-starting an interrupted task
+  # F8 Overflow to a neighbor center (alternate routing)
+  overflow: false
+  overflow_after_min: 0.1     #   ring time before the call is rerouted (6 s)
+  transfer_min: 0.067         #   rerouting delay (4 s)
+  overflow_available: 0.7     #   ASSUMPTION: chance the neighbor has a free seat
+  # F9 Burst merging: calls of one burst are linked to a single incident
+  merge_bursts: false
+  merge_success: 0.8          #   share of follow-on burst calls matched by location
+  # F10 Background automation: speech-to-text logging, automated status updates
+  automate_background: false
+  automation_reduction: 0.33  #   ASSUMPTION: share of background workload removed

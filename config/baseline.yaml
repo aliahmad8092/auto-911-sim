@@ -1,0 +1,46 @@
+# Single-source baseline: a ski-area 911 center receiving crash/fall-detection calls.
+# Every number is an ASSUMPTION built from public reports; the sources are
+# listed next to each value. Experiments sweep these, so no single guess
+# drives the result. Time unit everywhere: minutes.
+
+sim:
+  days: 63              # 9 weeks = one ski season (Dec-Feb)
+  seeds: 30             # independent runs per setting
+  drain_min: 600        # keep running after the last arrival so queues empty
+
+center:
+  dispatchers: 2        # swept 1-4; small rural centers often run 1-2 seats
+  answer_target_min: 0.25   # 15 seconds (NENA: 90% answered within 15 s)
+  # Dispatchers also work the radio, non-emergency lines and dispatch software.
+  # ASSUMPTION (swept 0.2-0.5): share of each dispatcher's time spent on that
+  # background work. 911 calls get priority over it, but a dispatcher must
+  # finish the task in hand first (no interruption).
+  background_load: 0.3
+  background_task_mean_min: 1.0   # short tasks: a radio exchange, an admin call
+
+human_calls:
+  per_day: 20           # Kita-Alps: 919 calls in 39 days (~24/day) minus ~3.4 device calls/day
+  weekend_multiplier: 1.2   # assumption: tourist weekends are busier
+  service_mean_min: 2.5     # assumption (swept 2-3); exponential
+  diurnal: true             # more calls in the daytime
+
+devices:
+  adoption: 0.15        # share of people whose device can auto-call (swept 0.1-0.5)
+  # Weekday false calls per day if 100% of people carried such a device.
+  # 15 x 0.15 = 2.25 weekday, x3 on weekends -> ~3.5/day average,
+  # matching Kita-Alps (~3.4/day) and Gujo (~5.9/day).
+  false_calls_per_day_full_adoption: 15
+  weekend_multiplier: 3.0   # skiers crowd weekends; Summit County got 71 in one weekend
+  active_hours: [9, 16]     # lifts open; false skier calls only happen then
+  real_emergency_share: 0.03  # assumption: share of device calls that are real
+
+  # Handling a false device call (deterministic, minutes)
+  first_contact_min: 1.0    # answer, hear the robot message, read location
+  callback_min: 1.5         # one call back to the device
+  first_callback_reach_prob: 0.5
+  retry_delay_min: 5        # wait before the second callback
+  second_callback_reach_prob: 0.3
+  # -> 0.5 x 0.7 = 35% never reached -> sent to ski patrol
+  #    (Summit County, one day: 4 of 11 device calls went to ski patrol)
+  patrol_radio_min: 1.0     # dispatcher time to brief ski patrol
+  real_device_service_min: 4.0  # mean, exponential
